@@ -255,6 +255,8 @@ public sealed class KissSerialConnection : KissConnection
         }
 
         private readonly Stream _stream = stream;
+        private readonly Lock _closing = new();
+        private bool _closed;
         private byte[]? _goodbye;
 
         /// <summary>Bytes written just before the port closes, however it closes, such as the KISS exit frame.</summary>
@@ -300,8 +302,16 @@ public sealed class KissSerialConnection : KissConnection
             {
                 return await _stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception e) when (cancellationToken.IsCancellationRequested && e is not OperationCanceledException)
+            catch (Exception e) when (cancellationToken.IsCancellationRequested)
             {
+                // The read can see the cancellation before the registration above runs, and leaving this block
+                // then unregisters it: close here too, or the goodbye is never sent.
+                ClosePort();
+                if (e is OperationCanceledException)
+                {
+                    throw;
+                }
+
                 throw new OperationCanceledException(cancellationToken);
             }
             catch (Exception e) when (IsClosedPort(e))
@@ -351,24 +361,42 @@ public sealed class KissSerialConnection : KissConnection
             base.Dispose(disposing);
         }
 
-        /// <summary>Says goodbye if there is anything to say, best effort, then closes the port.</summary>
+        /// <summary>
+        /// Says goodbye if there is anything to say, best effort, then closes the port. Only the first call does
+        /// it; a concurrent one (a cancelled read and its token's callback) waits for it, so the port never
+        /// closes under a goodbye still being written.
+        /// </summary>
         private void ClosePort()
         {
-            if (Interlocked.Exchange(ref _goodbye, null) is { } goodbye)
+            lock (_closing)
             {
-                try
+                if (_closed)
                 {
-                    _stream.Write(goodbye, 0, goodbye.Length);
-                    _stream.Flush();
+                    return;
                 }
-                catch (Exception e)
-                    when (e is IOException or InvalidOperationException or ObjectDisposedException or TimeoutException)
-                {
-                    // The port is already gone, such as a TNC that was unplugged: there is no one to say it to.
-                }
-            }
 
-            port.Dispose();
+                _closed = true;
+                if (Interlocked.Exchange(ref _goodbye, null) is { } goodbye)
+                {
+                    try
+                    {
+                        _stream.Write(goodbye, 0, goodbye.Length);
+                        _stream.Flush();
+                    }
+                    catch (Exception e)
+                        when (e
+                                is IOException
+                                    or InvalidOperationException
+                                    or ObjectDisposedException
+                                    or TimeoutException
+                        )
+                    {
+                        // The port is already gone, such as a TNC that was unplugged: there is no one to say it to.
+                    }
+                }
+
+                port.Dispose();
+            }
         }
 
         private static bool IsClosedPort(Exception e) => e is ObjectDisposedException or InvalidOperationException;
