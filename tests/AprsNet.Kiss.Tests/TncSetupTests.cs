@@ -201,6 +201,30 @@ public sealed class TncSetupTests
     }
 
     [Fact]
+    public async Task AReadThatSeesTheCancellationFirstStillSaysGoodbye()
+    {
+        // The driver's own cancellation callback was registered after the stream's, so it runs first; here it
+        // holds the cancelling thread until the read has failed and its registration is gone, as a slow
+        // thread pool can on Windows. The goodbye must not depend on the stream's callback winning that race.
+        var tnc = new DriverThatCancelsFirst();
+        var port = new FakePort();
+        await using var stream = new KissSerialConnection.SerialPortStream(tnc, port)
+        {
+            Goodbye = TncSetup.KissExitFrame,
+        };
+        using var cancel = new CancellationTokenSource();
+
+        var read = stream.ReadAsync(new byte[16], cancel.Token).AsTask();
+        tnc.ReadFinished = read;
+        await cancel.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => read);
+        Assert.True(tnc.ReadFinishedFirst);
+        Assert.Equal(new byte[] { 0xC0, 0xFF, 0xC0 }, tnc.Written.ToArray());
+        Assert.True(port.Closed);
+    }
+
+    [Fact]
     public void ThePortDiscardsWhatWaitedInItsDriver()
     {
         var discarded = 0;
@@ -227,5 +251,58 @@ public sealed class TncSetupTests
         public bool Closed { get; private set; }
 
         public void Dispose() => Closed = true;
+    }
+
+    /// <summary>A driver whose read fails on cancellation and then holds the cancelling thread until the read has finished.</summary>
+    private sealed class DriverThatCancelsFirst : Stream
+    {
+        public MemoryStream Written { get; } = new();
+
+        public Task? ReadFinished { get; set; }
+
+        public bool ReadFinishedFirst { get; private set; }
+
+        public override async ValueTask<int> ReadAsync(
+            Memory<byte> buffer,
+            CancellationToken cancellationToken = default
+        )
+        {
+            var pending = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+            // Not disposed: disposing it would wait for this very callback, which waits for the read.
+            _ = cancellationToken.Register(() =>
+            {
+                pending.TrySetCanceled(cancellationToken);
+                ReadFinishedFirst =
+                    ((IAsyncResult?)ReadFinished)?.AsyncWaitHandle.WaitOne(TimeSpan.FromSeconds(5)) == true;
+            });
+            return await pending.Task;
+        }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            lock (Written)
+            {
+                Written.Write(buffer, offset, count);
+            }
+        }
+
+        public override void Flush() { }
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
     }
 }
