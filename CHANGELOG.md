@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.9.0-alpha.6](https://github.com/APRS-NET/APRS.NET/compare/v0.9.0-alpha.5...v0.9.0-alpha.6) (2026-12-01)
+
+
+### Bug Fixes
+
+* **deps:** Bump dotnet/runtime ([3bc58ac](https://github.com/APRS-NET/APRS.NET/commit/3bc58ac262070c899d325a62cc25103f712ec61d))
+* **deps:** Bump the dev group with 1 update ([fc65e64](https://github.com/APRS-NET/APRS.NET/commit/fc65e648734aa5cce03fb4d80a65566f88f4a83f))
+* **kiss:** say goodbye when a cancelled read sees the cancellation first ([a4c7628](https://github.com/APRS-NET/APRS.NET/commit/a4c7628641d7835322dd97fc0f8608a1226576ac)), closes [#458](https://github.com/APRS-NET/APRS.NET/issues/458)
+
 ## [0.9.0-alpha.5](https://github.com/APRS-NET/APRS.NET/compare/v0.9.0-alpha.4...v0.9.0-alpha.5) (2026-11-24)
 
 
