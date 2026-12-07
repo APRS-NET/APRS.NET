@@ -9,7 +9,7 @@
 # The base images are pinned by digest, so a build gets the same bases until Dependabot's docker update moves them.
 # The build stage runs on the builder's own platform for every target: aprscli is framework-dependent IL, so the same
 # output runs on amd64 and arm64, and an arm64 image builds without emulating the SDK.
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0@sha256:8c6edfb26c85153f236d26efebd9ad349aec403583f343f201ee67838b23658d AS build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0@sha256:cf3f65c82e25016f002204a1940137934f5a368b4fa7084b6b744b08a4832eff AS build
 WORKDIR /src
 COPY . .
 ARG VERSION=0.0.0-dev
@@ -22,7 +22,7 @@ RUN dotnet publish apps/AprsNet.AprsIsCli -c Release -o /app \
 # none of the OS packages aprscli never runs (util-linux, tar, dash, gnutls, systemd libraries...) or their CVEs. It
 # runs in .NET's invariant globalization mode, as aprscli formats everything with the invariant culture anyway, and
 # sets the non-root user's APP_UID. Every command below is exec form, so nothing needs a shell.
-FROM mcr.microsoft.com/dotnet/runtime:10.0-noble-chiseled@sha256:d7841dcba3234bd757f835cdaf03de1cae42b301e7f19677cd87a7bbc2064b27
+FROM mcr.microsoft.com/dotnet/runtime:10.0-noble-chiseled@sha256:fa972c172fff0a168b3b67282981acfc2e3470e72d9bd6690695810d2265f9bb
 WORKDIR /app
 COPY --from=build /app .
 # The image's non-root user.
