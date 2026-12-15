@@ -1,0 +1,10 @@
+# Findings the image job's gate ("Fail on fixable HIGH or CRITICAL vulnerabilities") lets through, read only by that
+# step: the code scanning upload still reports every finding. Each entry has a reason and an expiry (exp:), after which
+# Trivy reports it again and the gate fails, so nothing stays ignored by accident.
+
+# glibc privilege escalation in AT_SECURE (setuid/setgid) programs through OUTPUT_CHARSET. Ubuntu fixed it in
+# 2.39-0ubuntu8.13, but the newest mcr.microsoft.com/dotnet/runtime:10.0-noble-chiseled (sha256:d48976a...) still ships
+# 8.12, and a chiseled image has no package manager to upgrade it. It doesn't apply to aprscli: the image has no setuid
+# or setgid programs and runs as the non-root app user. Microsoft rebuilds the images monthly; Dependabot's docker
+# update brings the fixed libc6 and the entry expires after the January rebuild.
+CVE-2026-136270 exp:2027-01-15
