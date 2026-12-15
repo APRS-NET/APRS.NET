@@ -55,7 +55,7 @@ jobs:
           fi
           # The image job runs for what goes into the image or tests it: the Dockerfile and its build context (a
           # library README counts, since the build copies it), the image tests and their capture, and this workflow.
-          image='^(Dockerfile|\.dockerignore|global\.json|nuget\.config|Directory\.[^/]+|apps/.*|src/.*|tests/container/.*|tests/corpus/aprs-is/2026-10-12-sf-r30km\.log|\.github/workflows/ci\.yml)$'
+          image='^(Dockerfile|\.dockerignore|global\.json|nuget\.config|Directory\.[^/]+|apps/.*|src/.*|tests/container/.*|tests/corpus/aprs-is/2026-10-12-sf-r30km\.log|\.github/workflows/ci\.yml|\.github/trivyignore-gate)$'
           if printf '%s\n' "$changed" | grep -q -E "$image"; then
             echo "container=true" >> "$GITHUB_OUTPUT"
           else
@@ -330,6 +330,8 @@ jobs:
           image-ref: ${{ env.IMAGE }}
           severity: HIGH,CRITICAL
           ignore-unfixed: true
+          # Findings fixed upstream that the newest base image doesn't carry yet, each with a reason and an expiry.
+          trivyignores: .github/trivyignore-gate
           format: table
           exit-code: "1"
 
