@@ -1,22 +1,28 @@
 name: milestone
 
 # A pull request takes the milestone of the issue it works on, so each milestone page counts its open and merged pull
-# requests as well as its issues. pull_request_target lets the token label pull requests from forks too: nothing from
-# the pull request is checked out or run, and its description is only read as text.
+# requests as well as its issues. Nothing from the pull request is checked out or run, and its description is only read
+# as text.
+#
+# This runs on pull_request, not pull_request_target: GitHub now blocks pull_request_target on public repositories by
+# default (every run was a startup_failure). On pull_request a fork's token is read-only, so the job only runs for
+# branches in this repository; give a fork's pull request its milestone by hand.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, reopened]
 
 permissions:
-  issues: write
-  pull-requests: write
+  contents: read
 
 jobs:
   link:
-    if: github.event.pull_request.milestone == null
+    if: github.event.pull_request.milestone == null && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      issues: write
+      pull-requests: write
     steps:
       - name: Copy the milestone from a linked issue
         env:
