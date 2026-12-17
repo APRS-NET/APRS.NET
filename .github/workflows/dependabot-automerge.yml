@@ -30,13 +30,28 @@ jobs:
       - id: metadata
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
       - name: Enable auto-merge for a low-risk group
+        # fetch-metadata reports every move of a pinned digest as a semver-major update, so base-images skips that test
+        # and the step checks the diff instead: it only auto-merges when nothing but sha256 digests changed.
         if: >-
           contains(fromJSON('["actions", "dev", "base-images", "test-images"]'), steps.metadata.outputs.dependency-group)
-          && steps.metadata.outputs.update-type != 'version-update:semver-major'
+          && (steps.metadata.outputs.update-type != 'version-update:semver-major'
+            || steps.metadata.outputs.dependency-group == 'base-images')
         env:
           GH_TOKEN: ${{ github.token }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           GROUP: ${{ steps.metadata.outputs.dependency-group }}
         run: |
+          if [ "$GROUP" = base-images ]; then
+            # The changed lines with their digests removed must match, so a new tag (a new .NET major) stays open.
+            diff=$(gh pr diff "$PR_URL")
+            old=$(printf '%s\n' "$diff" | { grep -E '^-' || true; } | { grep -vE '^--- (a/|/dev/null)' || true; } \
+              | sed -E 's/^-//; s/@sha256:[0-9a-f]{64}//g')
+            new=$(printf '%s\n' "$diff" | { grep -E '^\+' || true; } | { grep -vE '^\+\+\+ (b/|/dev/null)' || true; } \
+              | sed -E 's/^\+//; s/@sha256:[0-9a-f]{64}//g')
+            if [ -z "$old" ] || [ "$old" != "$new" ]; then
+              echo "Group '$GROUP' changes more than image digests: it is left for a maintainer to merge."
+              exit 0
+            fi
+          fi
           echo "Group '$GROUP' is low risk: it merges once ci-ok passes."
           gh pr merge --auto --rebase "$PR_URL"
