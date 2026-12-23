@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0-alpha.8](https://github.com/APRS-NET/APRS.NET/compare/v0.9.0-alpha.7...v0.9.0-alpha.8) (2026-12-23)
+
+
+### Bug Fixes
+
+* **deps:** Bump the base-images group with 2 updates ([9934b06](https://github.com/APRS-NET/APRS.NET/commit/9934b060c8e5e8bf1eb589b47f2b946dbd8fa4f5))
+
 ## [0.9.0-alpha.7](https://github.com/APRS-NET/APRS.NET/compare/v0.9.0-alpha.6...v0.9.0-alpha.7) (2026-12-09)
 
 
