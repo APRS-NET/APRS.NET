@@ -55,7 +55,8 @@ public sealed class KissTransmitLimitTests
     [Fact]
     public async Task ACancelledWaitDoesNotUseATurn()
     {
-        var limit = new KissTransmitLimit(1, TimeSpan.FromSeconds(10), _time);
+        var time = new TimerCountingTimeProvider();
+        var limit = new KissTransmitLimit(1, TimeSpan.FromSeconds(10), time);
         await limit.WaitAsync(Token);
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Token);
         var cancelled = limit.WaitAsync(cancel.Token).AsTask();
@@ -63,8 +64,34 @@ public sealed class KissTransmitLimitTests
 
         await cancel.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled.WaitAsync(Wait, Token));
-        _time.Advance(TimeSpan.FromSeconds(10));
+        // next takes its turn on another thread once cancelled lets go. Advancing the clock before next has started its
+        // delay would start that delay at the new time, so it would never end; wait for next's timer first.
+        await time.WaitForAsync(2, Wait, Token);
+        time.Advance(TimeSpan.FromSeconds(10));
         await next.WaitAsync(Wait, Token);
+    }
+
+    /// <summary>A fake clock that counts the timers started on it, so a test can wait until a delay has begun.</summary>
+    private sealed class TimerCountingTimeProvider : FakeTimeProvider
+    {
+        private int _timers;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = base.CreateTimer(callback, state, dueTime, period);
+            Interlocked.Increment(ref _timers);
+            return timer;
+        }
+
+        public async Task WaitForAsync(int count, TimeSpan timeout, CancellationToken cancellationToken)
+        {
+            using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutSource.CancelAfter(timeout);
+            while (Volatile.Read(ref _timers) < count)
+            {
+                await Task.Delay(5, timeoutSource.Token);
+            }
+        }
     }
 
     [Fact]
